@@ -1,7 +1,7 @@
 // Exits 1 when a package.json or an installed package differs from package-lock.json. Stricter than
 // `npm ci`, which decides next.
 import { existsSync, globSync, readFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, matchesGlob } from 'node:path';
 
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
@@ -15,6 +15,9 @@ const found = (list) =>
     .filter((dir) => !dir.split('/').includes('node_modules'));
 const excluded = new Set(found(patterns.filter((p) => p.startsWith('!')).map((p) => p.slice(1))));
 const dirs = found(patterns.filter((p) => !p.startsWith('!'))).filter((dir) => !excluded.has(dir));
+
+const leaveOut = (process.env.LEAVE_OUT ?? '').split('\n').map((line) => line.trim()).filter(Boolean);
+const isLeftOut = (dir) => leaveOut.some((p) => matchesGlob(dir, p) || matchesGlob(dir, `${p}/**`));
 
 const problems = [];
 for (const dir of ['', ...dirs]) {
@@ -34,7 +37,7 @@ for (const dir of ['', ...dirs]) {
 }
 for (const [dir, entry] of Object.entries(locked)) {
   // npm leaves an optional package out when it does not fit the platform.
-  if (!dir.includes('node_modules/') || entry.optional) continue;
+  if (!dir.includes('node_modules/') || entry.optional || isLeftOut(dir)) continue;
   const file = join(dir, 'package.json');
   const version = existsSync(file) ? read(file).version : 'not installed';
   if (version === 'not installed' || (entry.version && version !== entry.version))
