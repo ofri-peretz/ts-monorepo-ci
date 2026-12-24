@@ -16,6 +16,11 @@ inputs:
       node_modules
       apps/*/node_modules
       packages/*/node_modules
+  leave-out:
+    description: >-
+      Packages to delete after `npm ci`, before the tree is cached, one path per line, `*` allowed
+      (node_modules/@next/*). For large packages the job never loads.
+    default: ""
   scripts-on-hit:
     description: >-
       "true" runs the repository's own postinstall and prepare scripts (root and workspaces) after a
@@ -60,6 +65,7 @@ runs:
     - id: key
       shell: bash
       env:
+        LEAVE_OUT: ${{ inputs.leave-out }}
         # Turborepo does not hash the Node version or the image, so a result must not cross them.
         TURBO: turbo-${{ inputs.cache-version }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.start.outputs.image }}-node${{ steps.node.outputs.node-version }}-${{ inputs.turbo-cache-scope }}
         KEY: node-modules-${{ inputs.cache-version }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.start.outputs.image }}-node${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json', '.npmrc', 'patches/**') }}
@@ -69,7 +75,7 @@ runs:
         rest=$(node -p '
           const { overrides = {} } = JSON.parse(fs.readFileSync("package.json", "utf8"));
           const env = Object.entries(process.env).filter(([name]) => /^(node_env|npm_config_(omit|include|only|production|ignore[-_]scripts|legacy[-_]peer[-_]deps|install[-_]strategy))$/i.test(name)).sort();
-          crypto.hash("sha256", JSON.stringify([overrides, env])).slice(0, 12)')
+          crypto.hash("sha256", JSON.stringify([overrides, env, process.env.LEAVE_OUT.trim()])).slice(0, 12)')
         printf 'modules=%s-%s\nturbo=%s\n' "$KEY" "$rest" "$TURBO" >> "$GITHUB_OUTPUT"
 
     - id: modules
@@ -86,11 +92,15 @@ runs:
       shell: bash
       env:
         CHECK: ${{ github.action_path }}/check-lockfile.mjs
+        LEAVE_OUT: ${{ inputs.leave-out }}
       run: if node "$CHECK"; then echo matches=true >> "$GITHUB_OUTPUT"; fi
 
     - if: steps.lock.outputs.matches != 'true'
       shell: bash
-      run: npm ci --no-audit --no-fund
+      env:
+        LEAVE_OUT: ${{ inputs.leave-out }}
+        TRIM: ${{ github.action_path }}/trim.mjs
+      run: npm ci --no-audit --no-fund && node "$TRIM"
 
     # Saved straight after the install, before a test can write into the tree. Events not listed
     # (pull_request_target, issue_comment, workflow_run) run in the default branch's cache scope and

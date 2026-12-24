@@ -46,6 +46,8 @@ jobs:
           [ "$(node -p 'require("./packages/app/node_modules/ms/package.json").version')" = 2.0.0 ]
           rm -rf node_modules packages/app/node_modules packages/lib/.generated
 
+      - name: Unit tests
+        run: node --test setup/trim.test.mjs
       - id: warm
         uses: ./setup
         with:
@@ -65,6 +67,33 @@ jobs:
           rm -rf node_modules
           cp package-lock.json "$RUNNER_TEMP/package-lock.json"
           echo >> package-lock.json
+
+      - id: lean
+        uses: ./setup
+        with:
+          cache-version: ${{ env.RUN }}
+          leave-out: node_modules/ms
+      - name: A leave-out list has its own cache, without those packages
+        env:
+          HIT: ${{ steps.lean.outputs.cache-hit }}
+        run: |
+          [ "$HIT" = false ]
+          [ ! -e node_modules/ms ]
+          npx --no-install turbo --version
+          rm -rf node_modules packages/app/node_modules
+
+      - id: lean-again
+        uses: ./setup
+        with:
+          cache-version: ${{ env.RUN }}
+          leave-out: node_modules/ms
+      - name: And it is restored, still without them
+        env:
+          HIT: ${{ steps.lean-again.outputs.cache-hit }}
+        run: |
+          [ "$HIT" = true ]
+          [ ! -e node_modules/ms ]
+          rm -rf node_modules packages/app/node_modules
 
       - id: fresh
         uses: ./setup
