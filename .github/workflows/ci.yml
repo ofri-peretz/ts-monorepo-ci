@@ -1,0 +1,125 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  setup:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Nobody else's cache, so the first install below is always cold.
+      RUN: ci-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Make the fixture the repo root
+        run: cp -R fixtures/npm-turbo/. . && rm -rf fixtures
+
+      - id: cold
+        uses: ./setup
+        with:
+          cache-version: ${{ env.RUN }}
+          turbo-cache: "true"
+          turbo-cache-scope: ci
+      - name: A cold run installs, and the build works
+        env:
+          HIT: ${{ steps.cold.outputs.cache-hit }}
+        run: |
+          [ "$HIT" = false ]
+          npx --no-install turbo run build
+          [ "$(cat packages/app/dist/app.txt)" = lib ]
+          rm -rf node_modules packages/lib/.generated
+
+      - id: warm
+        uses: ./setup
+        with:
+          cache-version: ${{ env.RUN }}
+          postinstall-on-hit: "true"
+      - name: A second run restores, and postinstall ran
+        env:
+          HIT: ${{ steps.warm.outputs.cache-hit }}
+        run: |
+          [ "$HIT" = true ]
+          npx --no-install turbo --version
+          [ -f node_modules/lib/package.json ]
+          [ -f packages/lib/.generated ]
+          rm -rf node_modules
+          cp package-lock.json "$RUNNER_TEMP/package-lock.json"
+          echo >> package-lock.json
+
+      - id: fresh
+        uses: ./setup
+        with:
+          cache-version: ${{ env.RUN }}
+          node-version: "22"
+          node-modules-cache: "false"
+      - name: Without the cache it installs, on the Node version asked for
+        env:
+          HIT: ${{ steps.fresh.outputs.cache-hit }}
+          NODE: ${{ steps.fresh.outputs.node-version }}
+        run: |
+          [ "$HIT" = false ]
+          [[ "$NODE" = v22.* && "$(node -v)" = "$NODE" ]]
+          npx --no-install turbo --version
+          rm -rf node_modules
+
+      - id: changed
+        uses: ./setup
+        with:
+          cache-version: ${{ env.RUN }}
+      - name: A changed lockfile installs again
+        env:
+          HIT: ${{ steps.changed.outputs.cache-hit }}
+        run: |
+          [ "$HIT" = false ]
+          cp "$RUNNER_TEMP/package-lock.json" package-lock.json
+          rm -rf node_modules
+          npm pkg set dependencies.ms=2.1.3 --workspace app --no-workspaces-update
+
+      - id: drift
+        continue-on-error: true
+        uses: ./setup
+        with:
+          cache-version: ${{ env.RUN }}
+      - name: A package.json the lockfile does not match fails, cache or not
+        env:
+          OUTCOME: ${{ steps.drift.outcome }}
+        run: |
+          [ "$OUTCOME" = failure ]
+          if node setup/check-lockfile.mjs > found.txt; then exit 1; fi
+          grep -q 'ms is 2.1.3, package-lock.json has nothing' found.txt
+
+  # Only the default branch saves the Turborepo cache, so this can only be proven there.
+  turbo-cache:
+    needs: setup
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cp -R fixtures/npm-turbo/. . && rm -rf fixtures
+      - uses: ./setup
+        with:
+          cache-version: ci-${{ github.run_id }}-${{ github.run_attempt }}
+          turbo-cache: "true"
+          turbo-cache-scope: ci
+      - name: The build is replayed from the other job's cache
+        shell: bash
+        run: npx --no-install turbo run build | tee build.log && grep -q 'FULL TURBO' build.log

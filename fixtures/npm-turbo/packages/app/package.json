@@ -1,0 +1,11 @@
+{
+  "name": "app",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "lib": "1.0.0"
+  },
+  "scripts": {
+    "build": "node -e \"fs.mkdirSync('dist',{recursive:true});fs.writeFileSync('dist/app.txt',fs.readFileSync('../lib/dist/lib.txt'))\""
+  }
+}
