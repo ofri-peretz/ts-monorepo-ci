@@ -1,4 +1,5 @@
-// Exits 1 when a package.json and package-lock.json differ. Stricter than `npm ci`, which decides next.
+// Exits 1 when a package.json or an installed package differs from package-lock.json. Stricter than
+// `npm ci`, which decides next.
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
@@ -10,7 +11,7 @@ const locked = read('package-lock.json').packages;
 const { workspaces = [] } = read('package.json');
 const patterns = Array.isArray(workspaces) ? workspaces : workspaces.packages;
 const found = (list) =>
-  list.flatMap((p) => globSync(join(p, 'package.json')).map((f) => dirname(f).replaceAll('\\', '/')))
+  list.flatMap((p) => globSync(join(p, 'package.json'), { exclude: (f) => String(f).endsWith('node_modules') }).map((f) => dirname(f).replaceAll('\\', '/')))
     .filter((dir) => !dir.split('/').includes('node_modules'));
 const excluded = new Set(found(patterns.filter((p) => p.startsWith('!')).map((p) => p.slice(1))));
 const dirs = found(patterns.filter((p) => !p.startsWith('!'))).filter((dir) => !excluded.has(dir));
@@ -30,6 +31,14 @@ for (const dir of ['', ...dirs]) {
   for (const dep of new Set([...Object.keys(want), ...Object.keys(have)]))
     if (want[dep] !== have[dep])
       problems.push(`${name}: ${dep} is ${want[dep] ?? 'absent'}, package-lock.json has ${have[dep] ?? 'nothing'}`);
+}
+for (const [dir, entry] of Object.entries(locked)) {
+  // npm leaves an optional package out when it does not fit the platform.
+  if (!dir.includes('node_modules/') || entry.optional) continue;
+  const file = join(dir, 'package.json');
+  const version = existsSync(file) ? read(file).version : 'not installed';
+  if (version === 'not installed' || (entry.version && version !== entry.version))
+    problems.push(`${dir} is ${version}, package-lock.json has ${entry.version ?? 'it'}`);
 }
 for (const dir of Object.keys(locked))
   if (dir && !dir.includes('node_modules/') && !existsSync(join(dir, 'package.json')))
