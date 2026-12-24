@@ -51,7 +51,7 @@ runs:
         printf 'at=%s\nimage=%s\n' "$(date +%s)" "$image" >> "$GITHUB_OUTPUT"
 
     - id: node
-      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: ${{ inputs.node-version }}
         node-version-file: ${{ inputs.node-version == '' && '.nvmrc' || '' }}
@@ -74,7 +74,7 @@ runs:
 
     - id: modules
       if: inputs.node-modules-cache == 'true'
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v5
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ inputs.node-modules-paths }}
         key: ${{ steps.key.outputs.modules }}
@@ -96,7 +96,7 @@ runs:
     # (pull_request_target, issue_comment, workflow_run) run in the default branch's cache scope and
     # may have checked out a fork, so they save nothing.
     - if: contains(fromJSON('["push","pull_request","merge_group","schedule","workflow_dispatch"]'), github.event_name) && inputs.node-modules-cache == 'true' && steps.modules.outputs.cache-hit != 'true'
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v5
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ inputs.node-modules-paths }}
         key: ${{ steps.key.outputs.modules }}
@@ -109,14 +109,14 @@ runs:
 
     - id: saves
       if: inputs.turbo-cache == 'true' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name) && github.ref_name == github.event.repository.default_branch
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v5
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .turbo/cache
         key: ${{ steps.key.outputs.turbo }}-${{ github.sha }}
         restore-keys: ${{ steps.key.outputs.turbo }}-
 
     - if: inputs.turbo-cache == 'true' && steps.saves.outcome == 'skipped'
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v5
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .turbo/cache
         key: ${{ steps.key.outputs.turbo }}-${{ github.sha }}
