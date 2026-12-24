@@ -14,16 +14,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
-    defaults:
+    defaults: &setup-defaults
       run:
         shell: bash
-    env:
+    env: &setup-env
       # Nobody else's cache, so the first install below is always cold.
       RUN: ci-${{ github.run_id }}-${{ github.run_attempt }}
-    steps:
+    steps: &setup-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -107,6 +107,15 @@ jobs:
           [ "$OUTCOME" = failure ]
           if node setup/check-lockfile.mjs > found.txt; then exit 1; fi
           grep -q 'ms is 2.1.2, package-lock.json has 2.0.0' found.txt
+
+  # Its own job: GitHub can leave macOS without a runner for 15 minutes, and turbo-cache must not wait for it.
+  setup-macos:
+    name: setup (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 10
+    defaults: *setup-defaults
+    env: *setup-env
+    steps: *setup-steps
 
   # Only the default branch saves the Turborepo cache, so this can only be proven there.
   turbo-cache:
