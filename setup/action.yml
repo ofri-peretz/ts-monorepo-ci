@@ -1,0 +1,138 @@
+name: setup
+description: >-
+  Node from .nvmrc and the installed tree. node_modules is restored on an exact key (OS image, Node
+  version, lockfile, npm settings), so it is either what `npm ci` wrote for them or `npm ci` runs.
+
+inputs:
+  node-version:
+    description: Node version. Empty reads .nvmrc.
+    default: ""
+  node-modules-cache:
+    description: '"false" runs a fresh `npm ci` every time.'
+    default: "true"
+  node-modules-paths:
+    description: Every node_modules directory the install writes, one per line.
+    default: |
+      node_modules
+      apps/*/node_modules
+      packages/*/node_modules
+  scripts-on-hit:
+    description: >-
+      "true" runs the repository's own postinstall and prepare scripts (root and workspaces) after a
+      cache hit, as `npm ci` does. "false" is faster when no job needs what they write.
+    default: "true"
+  cache-version:
+    description: Change it to abandon every cache this action saved.
+    default: v1
+  turbo-cache:
+    description: '"true" restores .turbo/cache. Only the default branch saves it.'
+    default: "false"
+  turbo-cache-scope:
+    description: Jobs that run the same Turborepo tasks share a scope.
+    default: ${{ github.job }}
+
+outputs:
+  cache-hit:
+    description: '"true" when node_modules came from the cache and `npm ci` did not run.'
+    value: ${{ steps.lock.outputs.matches == 'true' }}
+  node-version:
+    description: The Node version that was installed.
+    value: ${{ steps.node.outputs.node-version }}
+
+runs:
+  using: composite
+  steps:
+    - id: start
+      shell: bash
+      # ubuntu-latest and ubuntu-24.04 are different images behind the same runner.os. A container
+      # has no ImageOS, and Alpine must not restore what Debian compiled.
+      run: |
+        image=${ImageOS:-$(cat /etc/os-release 2>/dev/null | cksum | cut -d' ' -f1)}
+        printf 'at=%s\nimage=%s\n' "$(date +%s)" "$image" >> "$GITHUB_OUTPUT"
+
+    - id: node
+      uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+      with:
+        node-version: ${{ inputs.node-version }}
+        node-version-file: ${{ inputs.node-version == '' && '.nvmrc' || '' }}
+        package-manager-cache: false # node_modules is what gets cached
+
+    - id: key
+      shell: bash
+      env:
+        # Turborepo does not hash the Node version or the image, so a result must not cross them.
+        TURBO: turbo-${{ inputs.cache-version }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.start.outputs.image }}-node${{ steps.node.outputs.node-version }}-${{ inputs.turbo-cache-scope }}
+        KEY: node-modules-${{ inputs.cache-version }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.start.outputs.image }}-node${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json', '.npmrc', 'patches/**') }}
+      # package-lock.json records neither the root's `overrides` nor the environment that makes
+      # `npm ci` leave packages or install scripts out.
+      run: |
+        rest=$(node -p '
+          const { overrides = {} } = JSON.parse(fs.readFileSync("package.json", "utf8"));
+          const env = Object.entries(process.env).filter(([name]) => /^(node_env|npm_config_(omit|include|only|production|ignore[-_]scripts|legacy[-_]peer[-_]deps|install[-_]strategy))$/i.test(name)).sort();
+          crypto.hash("sha256", JSON.stringify([overrides, env])).slice(0, 12)')
+        printf 'modules=%s-%s\nturbo=%s\n' "$KEY" "$rest" "$TURBO" >> "$GITHUB_OUTPUT"
+
+    - id: modules
+      if: inputs.node-modules-cache == 'true'
+      uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
+      with:
+        path: ${{ inputs.node-modules-paths }}
+        key: ${{ steps.key.outputs.modules }}
+
+    # Every package.json and every restored package against the lockfile. On any difference the
+    # restored tree is not used, and `npm ci` decides, as it would without a cache.
+    - id: lock
+      if: steps.modules.outputs.cache-hit == 'true'
+      shell: bash
+      env:
+        CHECK: ${{ github.action_path }}/check-lockfile.mjs
+      run: if node "$CHECK"; then echo matches=true >> "$GITHUB_OUTPUT"; fi
+
+    - if: steps.lock.outputs.matches != 'true'
+      shell: bash
+      run: npm ci --no-audit --no-fund
+
+    # Saved straight after the install, before a test can write into the tree. Events not listed
+    # (pull_request_target, issue_comment, workflow_run) run in the default branch's cache scope and
+    # may have checked out a fork, so they save nothing.
+    - if: contains(fromJSON('["push","pull_request","merge_group","schedule","workflow_dispatch"]'), github.event_name) && inputs.node-modules-cache == 'true' && steps.modules.outputs.cache-hit != 'true'
+      uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
+      with:
+        path: ${{ inputs.node-modules-paths }}
+        key: ${{ steps.key.outputs.modules }}
+
+    - if: inputs.scripts-on-hit == 'true' && steps.lock.outputs.matches == 'true'
+      shell: bash
+      run: |
+        if [ "$(npm config get ignore-scripts)" = true ]; then exit 0; fi
+        for script in postinstall prepare; do npm run "$script" --workspaces --include-workspace-root --if-present; done
+
+    - id: saves
+      if: inputs.turbo-cache == 'true' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name) && github.ref_name == github.event.repository.default_branch
+      uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
+      with:
+        path: .turbo/cache
+        key: ${{ steps.key.outputs.turbo }}-${{ github.sha }}
+        restore-keys: ${{ steps.key.outputs.turbo }}-
+
+    - if: inputs.turbo-cache == 'true' && steps.saves.outcome == 'skipped'
+      uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
+      with:
+        path: .turbo/cache
+        key: ${{ steps.key.outputs.turbo }}-${{ github.sha }}
+        restore-keys: ${{ steps.key.outputs.turbo }}-
+
+    # The default branch saves what it restored plus what it built, so old entries would pile up.
+    # A pull request saves nothing, so it keeps every entry it can reuse.
+    - if: inputs.turbo-cache == 'true' && steps.saves.outcome != 'skipped'
+      shell: bash
+      run: if [ -d .turbo/cache ]; then find .turbo/cache -type f -mtime +7 -delete; fi
+
+    - shell: bash
+      env:
+        HIT: ${{ steps.lock.outputs.matches }}
+        NODE: ${{ steps.node.outputs.node-version }}
+        START: ${{ steps.start.outputs.at }}
+      run: |
+        if [ "$HIT" = true ]; then how='node_modules restored from the cache'; else how='`npm ci` ran'; fi
+        echo "Setup: Node $NODE, $how, $(($(date +%s) - START)) s" >> "$GITHUB_STEP_SUMMARY"
