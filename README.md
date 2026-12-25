@@ -33,3 +33,42 @@ List every workspace folder in `node-modules-paths`. A `node_modules` outside th
 Do not use it in a job that publishes, signs or attests: install from the registry there.
 
 [CI](.github/workflows/ci.yml) runs a cold install, a restore, an uncached install, a changed lockfile and a mismatched `package.json` on Linux, macOS and Windows. On `main` it also proves the Turborepo cache.
+
+## report-failure
+
+Opens an issue when a scheduled run breaks. While an issue with exactly that title is open, the next failure is a comment on it. The issue names the jobs that failed, were cancelled or timed out, and links the run.
+
+One workflow can report for every scheduled workflow in the repository:
+
+```yaml
+on:
+  workflow_run:
+    workflows: [nightly, weekly-scan]
+    types: [completed]
+permissions: {}
+jobs:
+  report:
+    if: github.event.workflow_run.event == 'schedule' && contains(fromJSON('["failure", "timed_out"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - uses: ofri-peretz/ts-monorepo-ci/report-failure@<full commit sha>
+        with:
+          title: "Scheduled run failed: ${{ github.event.workflow_run.name }}"
+          run-id: ${{ github.event.workflow_run.id }}
+          run-attempt: ${{ github.event.workflow_run.run_attempt }}
+```
+
+| Input | Default | What it does |
+| --- | --- | --- |
+| `title` | required | The issue title. Keep it the same between runs |
+| `body` | none | What broke and why it matters |
+| `run-id`, `run-attempt` | this run | The run to report |
+| `label` | none | Label for a new issue, created when it is missing |
+| `token` | `github.token` | Needs `issues: write` and `actions: read` |
+
+Output: `issue`, the number it opened or commented on.
+
+GitHub calls a job that hits its time limit `cancelled`, the same as one a newer run replaced. Add `cancelled` to the condition when no newer run can replace the scheduled one.

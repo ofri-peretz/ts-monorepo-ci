@@ -1,0 +1,43 @@
+name: Report failure
+description: Open one issue per failing scheduled workflow, and comment on it while it stays open.
+
+inputs:
+  title:
+    description: The issue title. Keep it stable, because an open issue with exactly this title gets a comment instead of a second issue.
+    required: true
+  body:
+    description: What broke and why it matters.
+    default: ""
+  run-id:
+    description: The run to report. In a workflow_run workflow, pass github.event.workflow_run.id.
+    default: ${{ github.run_id }}
+  run-attempt:
+    description: The attempt of that run. In a workflow_run workflow, pass github.event.workflow_run.run_attempt.
+    default: ${{ github.run_attempt }}
+  label:
+    description: A label for a new issue, created when the repo does not have it. Empty for none.
+    default: ""
+  token:
+    description: A token with issues:write and actions:read.
+    default: ${{ github.token }}
+
+outputs:
+  issue:
+    description: The number of the issue that was opened or commented on.
+    value: ${{ steps.report.outputs.issue }}
+
+runs:
+  using: composite
+  steps:
+    - id: report
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        GH_REPO: ${{ github.repository }}
+        TITLE: ${{ inputs.title }}
+        BODY: ${{ inputs.body }}
+        LABEL: ${{ inputs.label }}
+        RUN_ID: ${{ inputs.run-id }}
+        ATTEMPT: ${{ inputs.run-attempt }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ inputs.run-id }}
+      run: bash "$GITHUB_ACTION_PATH/report.sh"
