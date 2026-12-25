@@ -94,3 +94,25 @@ It needs Node 24 and the full history: a shallow checkout fails, because the pul
 | Input | Default | What it does |
 | --- | --- | --- |
 | `hookset-repository` | burgee | Where the presets are cloned from |
+
+## triggerlist-protect
+
+Reports a pull request that edits a gate file together with the code that gate judges, using [triggerlist](https://github.com/ofri-peretz/burgee) and the `gates` list in the base branch's `.sdlc/checklist.yaml`. A flagged pull request gets a warning and a job summary; it does not fail. It is a step, so it takes no runner of its own, and it does nothing outside a pull request.
+
+```yaml
+steps:
+  - uses: actions/checkout@<full commit sha>
+    with:
+      fetch-depth: 0
+      persist-credentials: false
+  - uses: actions/setup-node@<full commit sha>
+    with:
+      node-version-file: .nvmrc
+  - uses: ofri-peretz/ts-monorepo-ci/triggerlist-protect@<full commit sha>
+```
+
+It needs Node 22.13 or later and the full history.
+
+| Input | Default | What it does |
+| --- | --- | --- |
+| `command` | `npx --yes triggerlist@1` | The triggerlist to run, for example a local build. Split on spaces |

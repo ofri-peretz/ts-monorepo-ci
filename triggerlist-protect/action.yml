@@ -1,0 +1,19 @@
+name: triggerlist protect
+description: >-
+  Reports a pull request that edits a gate file (the base branch's `.sdlc/checklist.yaml` `gates`)
+  together with the code that gate judges. A flagged pull request gets a warning, not a failure.
+  Runs as a step, so it needs no runner of its own. Needs Node 22.13+ and `fetch-depth: 0`.
+inputs:
+  command:
+    description: The triggerlist command, split on spaces.
+    default: npx --yes triggerlist@1
+runs:
+  using: composite
+  steps:
+    - name: triggerlist protect
+      if: ${{ github.event_name == 'pull_request' }}
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        TRIGGERLIST: ${{ inputs.command }}
+      run: '"$GITHUB_ACTION_PATH/protect.sh"'
