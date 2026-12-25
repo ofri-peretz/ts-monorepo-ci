@@ -72,3 +72,25 @@ jobs:
 Output: `issue`, the number it opened or commented on.
 
 GitHub calls a job that hits its time limit `cancelled`, the same as one a newer run replaced. Add `cancelled` to the condition when no newer run can replace the scheduled one.
+
+## git-hook-gates
+
+Checks that the git hooks match the [hookset](https://github.com/ofri-peretz/burgee) presets pinned in `lefthook.yml`, and that every commit in a pull request carries a `Verified-by:` receipt. It is a step, so it runs inside a job you already have and takes no runner of its own. It needs no install.
+
+```yaml
+steps:
+  - uses: actions/checkout@<full commit sha>
+    with:
+      fetch-depth: 0
+      persist-credentials: false
+  - uses: actions/setup-node@<full commit sha>
+    with:
+      node-version-file: .nvmrc
+  - uses: ofri-peretz/ts-monorepo-ci/git-hook-gates@<full commit sha>
+```
+
+It needs Node 24 and the full history: a shallow checkout fails, because the pull request's commits cannot be read. Outside a pull request only the hooks are checked.
+
+| Input | Default | What it does |
+| --- | --- | --- |
+| `hookset-repository` | burgee | Where the presets are cloned from |
