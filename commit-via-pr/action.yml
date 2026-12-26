@@ -1,0 +1,50 @@
+name: commit-via-pr
+description: >-
+  Lands files a workflow generated: commits them to a branch, opens or updates the pull request, and
+  turns on auto-merge unless the pull request is held. Does nothing when the files did not change.
+inputs:
+  branch:
+    description: Branch to create or update. A fixed name reuses one open pull request; add the run id for one per run.
+    required: true
+  paths:
+    description: Paths to commit, separated by spaces or lines. Nothing else in the checkout is committed.
+    required: true
+  title:
+    description: Title of the pull request and first line of the commit.
+    required: true
+  body:
+    description: Text of the pull request when it is opened.
+    required: true
+  labels:
+    description: Labels for a new pull request, separated by commas. They must exist.
+    default: ""
+  auto-merge:
+    description: "`false` leaves the pull request for a person to merge."
+    default: "true"
+  token:
+    description: >-
+      Token that pushes and opens the pull request; needs contents and pull-requests write. With the
+      default token GitHub starts no checks on the pull request, so give an app's token or a personal one.
+    default: ${{ github.token }}
+outputs:
+  changed:
+    description: "`true` when there was something to commit."
+    value: ${{ steps.commit.outputs.changed }}
+  pr:
+    description: Number of the pull request. Empty when nothing changed.
+    value: ${{ steps.commit.outputs.pr }}
+runs:
+  using: composite
+  steps:
+    - id: commit
+      shell: bash
+      env:
+        PR_BRANCH: ${{ inputs.branch }}
+        PR_PATHS: ${{ inputs.paths }}
+        PR_TITLE: ${{ inputs.title }}
+        PR_BODY: ${{ inputs.body }}
+        PR_LABELS: ${{ inputs.labels }}
+        PR_AUTO_MERGE: ${{ inputs.auto-merge }}
+        GH_TOKEN: ${{ inputs.token }}
+        DEFAULT_TOKEN: ${{ github.token }}
+      run: '"$GITHUB_ACTION_PATH/commit.sh"'
