@@ -137,6 +137,18 @@ test('auto-merge can be turned off, and the default token gives a warning', () =
   assert.doesNotMatch(r.calls(), /pr merge/);
 });
 
+test('skips the developer git hooks, which would run the whole local check chain in CI', () => {
+  const r = repo();
+  const seen = join(r.work, '..', 'hook-env');
+  const hook = join(r.work, '.git', 'hooks', 'pre-commit');
+  mkdirSync(join(r.work, '.git', 'hooks'), { recursive: true });
+  writeFileSync(hook, `#!/bin/sh\necho "$LEFTHOOK $HUSKY" > '${seen}'\n`);
+  chmodSync(hook, 0o755);
+  writeFileSync(join(r.work, 'data.json'), '2\n');
+  assert.equal(r.run().status, 0);
+  assert.equal(readFileSync(seen, 'utf8'), '0 0\n');
+});
+
 test('fails without paths', () => {
   const r = repo();
   assert.equal(r.run({ PR_PATHS: ' \n ' }).status, 1);
