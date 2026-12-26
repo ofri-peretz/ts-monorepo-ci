@@ -6,7 +6,13 @@ set -euo pipefail
 jobs=$(gh api --paginate "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" \
   --jq '.jobs[] | select(.conclusion | IN("failure", "cancelled", "timed_out")) | "- `\(.name)`: \(.conclusion)"') || jobs=""
 
-text="${BODY:+$BODY$'\n\n'}${jobs:+Failed jobs:$'\n\n'$jobs$'\n\n'}[Run]($RUN_URL)"
+# GitHub refuses a body over 65,536 characters. Indented, so a fence inside the log cannot end the block.
+log=""
+if [ -n "${LOG_FILE:-}" ] && [ -s "$LOG_FILE" ]; then
+  log=$(tail -c 50000 "$LOG_FILE" | LC_ALL=C sed 's/^/    /')
+fi
+
+text="${BODY:+$BODY$'\n\n'}${log:+$log$'\n\n'}${jobs:+Failed jobs:$'\n\n'$jobs$'\n\n'}[Run]($RUN_URL)"
 
 # The issues list, not search: search lags behind, and a miss would open a second issue.
 numbers=$(gh api --paginate "repos/$GH_REPO/issues?state=open&per_page=100" \

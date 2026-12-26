@@ -21,13 +21,14 @@ case "$1 $2" in
 esac
 `
 
-function report({ issues = [[]], jobs, ...env }) {
+function report({ issues = [[]], jobs, logFile, ...env }) {
   const dir = mkdtempSync(join(tmpdir(), 'report-failure-'))
   try {
     writeFileSync(join(dir, 'gh'), FAKE_GH)
     chmodSync(join(dir, 'gh'), 0o755)
     issues.forEach((page, i) => writeFileSync(join(dir, `issues${i}.json`), JSON.stringify(page)))
     if (jobs) writeFileSync(join(dir, 'jobs.json'), JSON.stringify({ jobs }))
+    if (logFile !== undefined) writeFileSync(join(dir, 'step.log'), logFile)
     for (const file of ['log', 'output']) writeFileSync(join(dir, file), '')
     const run = spawnSync('bash', [script], {
       encoding: 'utf8',
@@ -42,6 +43,7 @@ function report({ issues = [[]], jobs, ...env }) {
         TITLE: 'Nightly failed',
         BODY: '',
         LABEL: '',
+        LOG_FILE: join(dir, 'step.log'),
         RUN_ID: '7',
         ATTEMPT: '1',
         RUN_URL: 'https://github.com/o/r/actions/runs/7',
@@ -74,6 +76,18 @@ test('opens an issue that names only the jobs that broke', () => {
   assert.doesNotMatch(log, /build/)
   assert.ok(log.includes('[Run](https://github.com/o/r/actions/runs/7)'))
   assert.equal(output, 'issue=99\n')
+})
+
+test('puts the end of the log in the report, as one code block', () => {
+  const { log } = report({ BODY: 'Broke.', jobs: [], logFile: `${'x'.repeat(60_000)}\n\`\`\`\nlast line\n` })
+  assert.match(log, /Broke\.\n\n {4}x+\n {4}```\n {4}last line\n\n\[Run\]/)
+  assert.ok(log.length < 55_000)
+})
+
+test('an empty or missing log changes nothing', () => {
+  const plain = report({ jobs: [] }).log
+  assert.equal(report({ jobs: [], logFile: '' }).log, plain)
+  assert.doesNotMatch(plain, / {4}/)
 })
 
 test('comments on the open issue with exactly that title, on any page', () => {
