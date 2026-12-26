@@ -66,6 +66,7 @@ jobs:
 | `title` | required | The issue title. Keep it the same between runs |
 | `body` | none | What broke and why it matters |
 | `run-id`, `run-attempt` | this run | The run to report |
+| `log` | none | A file whose last 50,000 bytes go into the report |
 | `label` | none | Label for a new issue, created when it is missing |
 | `token` | `github.token` | Needs `issues: write` and `actions: read` |
 

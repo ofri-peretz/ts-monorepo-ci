@@ -8,6 +8,9 @@ inputs:
   body:
     description: What broke and why it matters.
     default: ""
+  log:
+    description: A file whose last 50,000 bytes go into the report, such as the output of the failing step. Skipped when it is missing or empty.
+    default: ""
   run-id:
     description: The run to report. In a workflow_run workflow, pass github.event.workflow_run.id.
     default: ${{ github.run_id }}
@@ -37,6 +40,7 @@ runs:
         TITLE: ${{ inputs.title }}
         BODY: ${{ inputs.body }}
         LABEL: ${{ inputs.label }}
+        LOG_FILE: ${{ inputs.log }}
         RUN_ID: ${{ inputs.run-id }}
         ATTEMPT: ${{ inputs.run-attempt }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ inputs.run-id }}
