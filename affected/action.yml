@@ -1,0 +1,26 @@
+name: affected
+description: >-
+  Says whether a pull request changes any of the given paths, so a job can skip work it does not need.
+  When it cannot tell, the answer is yes. Needs a checkout; the default depth of 1 is enough.
+inputs:
+  paths:
+    description: >-
+      Git globs, one per line, from the repository root: `packages/*/src/**`. A line that starts
+      with `!` leaves those files out.
+    required: true
+outputs:
+  hit:
+    description: "`true` when a matching file changed, on every event but a pull request, and when the change cannot be read."
+    value: ${{ steps.affected.outputs.hit }}
+  files:
+    description: A file that lists the matching changed files, one per line. Empty when the change cannot be read.
+    value: ${{ steps.affected.outputs.files }}
+runs:
+  using: composite
+  steps:
+    - id: affected
+      shell: bash
+      env:
+        AFFECTED_PATHS: ${{ inputs.paths }}
+        AFFECTED_BASE: ${{ github.event.pull_request.base.sha }}
+      run: '"$GITHUB_ACTION_PATH/affected.sh"'

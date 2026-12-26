@@ -140,3 +140,34 @@ Pass values from `github` through `env`, as above. Written into `run` they would
 | `log` | a temporary file | Where to keep the output when a later step needs it |
 
 A log over 900 kB keeps its end, because GitHub drops a summary over 1 MiB.
+
+## affected
+
+Says whether a pull request changes any of the given paths, so a job can skip work it does not need. The job still runs and reports, so it can stay a required check.
+
+```yaml
+steps:
+  - uses: actions/checkout@<full commit sha>
+  - uses: ofri-peretz/ts-monorepo-ci/affected@<full commit sha>
+    id: scan
+    with:
+      paths: |
+        packages/*/src/**
+        package-lock.json
+        !**/*.md
+  - if: steps.scan.outputs.hit == 'true'
+    run: npm run scan
+```
+
+It needs a checkout. The default depth of 1 is enough: it fetches the one commit it compares with.
+
+| Input | Default | What it does |
+| --- | --- | --- |
+| `paths` | required | Git globs from the repository root, one per line. `!` in front leaves files out, `#` starts a comment |
+
+| Output | What it holds |
+| --- | --- |
+| `hit` | `true` when a matching file changed |
+| `files` | A file that lists the matching changed files, one per line. Empty when the change cannot be read |
+
+When it cannot tell, the answer is `true`: on every event but a pull request, when the base cannot be fetched, and when a path matches no file in the repository, which is usually a typo.
