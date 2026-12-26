@@ -172,3 +172,40 @@ It needs a checkout. The default depth of 1 is enough: it fetches the one commit
 | `files` | A file that lists the matching changed files, one per line. Empty when the change cannot be read |
 
 When it cannot tell, the answer is `true`: on every event but a pull request, when the base cannot be fetched, and when a path matches no file in the repository, which is usually a typo.
+
+## commit-via-pr
+
+Lands files a scheduled workflow generated, such as benchmark history or a refreshed table, through a pull request. It commits only the paths you name, opens the pull request or updates the open one, and turns on auto-merge. When the files did not change it does nothing.
+
+```yaml
+permissions:
+  contents: write
+  pull-requests: write
+steps:
+  - uses: actions/checkout@<full commit sha>
+  - run: npm run bench
+  - uses: ofri-peretz/ts-monorepo-ci/commit-via-pr@<full commit sha>
+    with:
+      branch: chore/bench-history
+      paths: bench/history.json
+      title: "chore(bench): record this week's run"
+      body: The numbers the scheduled benchmark measured.
+      token: ${{ secrets.RELEASE_BOT_PAT }}
+```
+
+| Input | Default | What it does |
+| --- | --- | --- |
+| `branch` | required | Branch to create or update. A fixed name reuses one open pull request; add the run id for one per run |
+| `paths` | required | Paths to commit, separated by spaces or lines |
+| `title` | required | Title of the pull request and first line of the commit |
+| `body` | required | Text of the pull request when it is opened |
+| `labels` | none | Labels for a new pull request, separated by commas. They must exist |
+| `auto-merge` | `true` | `false` leaves the pull request for a person to merge |
+| `token` | the job's token | Token that pushes and opens the pull request |
+
+| Output | What it holds |
+| --- | --- |
+| `changed` | `true` when there was something to commit |
+| `pr` | Number of the pull request. Empty when nothing changed |
+
+GitHub starts no checks on a pull request opened with the job's own token, so give an app's token or a personal one when the branch has required checks. A pull request labelled `hold`, `do-not-merge` or `wip` keeps auto-merge off. The base branch is `main`.
