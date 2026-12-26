@@ -20,8 +20,23 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
-      - run: shellcheck -S warning report-failure/report.sh git-hook-gates/*.sh triggerlist-protect/protect.sh
-      - run: node --test report-failure/report.test.mjs git-hook-gates/gates.test.mjs triggerlist-protect/protect.test.mjs
+      - run: shellcheck -S warning report-failure/report.sh git-hook-gates/*.sh triggerlist-protect/protect.sh run-with-summary/*.sh
+      - run: node --test report-failure/report.test.mjs git-hook-gates/gates.test.mjs triggerlist-protect/protect.test.mjs run-with-summary/run.test.mjs
+      - id: fails
+        continue-on-error: true
+        uses: ./run-with-summary
+        env:
+          FROM_CALLER: kept
+        with:
+          title: run-with-summary's own check
+          log: rws.log
+          run: |
+            echo "$FROM_CALLER"
+            exit 4
+      - name: The step's env reached the command, and its failure failed the step
+        env:
+          OUTCOME: ${{ steps.fails.outcome }}
+        run: '[ "$OUTCOME" = failure ] && [ "$(cat rws.log)" = kept ]'
 
   setup:
     strategy:

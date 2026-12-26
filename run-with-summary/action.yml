@@ -1,0 +1,30 @@
+name: run with summary
+description: >-
+  Runs a command, keeps its output in a log, and shows that log in the run's summary, also when the
+  command fails or the job is cancelled. The step fails when the command does.
+inputs:
+  title:
+    description: The heading in the summary.
+    required: true
+  run:
+    description: The bash command. Pass values from `github` through the step's `env`, not into this text.
+    required: true
+  log:
+    description: Where to keep the output, from the repository root. Default is a file outside the checkout.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Run
+      shell: bash
+      env:
+        RWS_RUN: ${{ inputs.run }}
+        RWS_LOG: ${{ inputs.log }}
+      run: '"$GITHUB_ACTION_PATH/run.sh"'
+    - name: Summary
+      if: always()
+      shell: bash
+      env:
+        RWS_TITLE: ${{ inputs.title }}
+        RWS_LOG: ${{ inputs.log }}
+      run: '"$GITHUB_ACTION_PATH/summary.sh"'

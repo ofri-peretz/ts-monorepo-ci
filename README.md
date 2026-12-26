@@ -116,3 +116,27 @@ It needs Node 22.13 or later and the full history.
 | Input | Default | What it does |
 | --- | --- | --- |
 | `command` | `npx --yes triggerlist@1` | The triggerlist to run, for example a local build. Split on spaces |
+
+## run-with-summary
+
+Runs a command, keeps its output in a log, and shows that log in the run's summary, also when the command fails. The step fails when the command does.
+
+```yaml
+steps:
+  - uses: ofri-peretz/ts-monorepo-ci/run-with-summary@<full commit sha>
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    with:
+      title: Compare with the base branch
+      run: npm run compare -- --base "$BASE_SHA"
+```
+
+Pass values from `github` through `env`, as above. Written into `run` they would be executed as shell code.
+
+| Input | Default | What it does |
+| --- | --- | --- |
+| `title` | required | The heading in the summary |
+| `run` | required | The command. It runs in bash with `-e` and `pipefail` |
+| `log` | a temporary file | Where to keep the output when a later step needs it |
+
+A log over 900 kB keeps its end, because GitHub drops a summary over 1 MiB.
