@@ -221,7 +221,7 @@ steps:
       packages: zsh fish
 ```
 
-It installs with the package lists the runner image already has, so there is no `apt-get update` to wait for. It also skips `needrestart`, which looks for services to restart after an install and took 8 of 13 seconds on `ubuntu-26.04`. When the install fails, it refreshes Ubuntu's own lists, not the third-party ones the image carries, and tries once more.
+It installs with the package lists the runner image already has, so there is no `apt-get update` to wait for. It also skips `needrestart`: a runner is thrown away after the job, so no service needs a restart. Installing `zsh` and `fish` takes 7 to 12 seconds on a hosted runner, and most of the difference between runs is the runner. When the install fails, it refreshes Ubuntu's own lists, not the third-party ones the image carries, and tries once more.
 
 | Input | Default | What it does |
 | --- | --- | --- |
