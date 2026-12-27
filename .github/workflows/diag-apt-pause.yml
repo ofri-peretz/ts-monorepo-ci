@@ -1,4 +1,4 @@
-# Temporary: finds what runs in the silent seconds after an install. Never merged.
+# Temporary: times ways to skip the disk flush after an install. Never merged.
 name: diag apt pause
 on:
   push:
@@ -7,28 +7,29 @@ permissions:
   contents: read
 jobs:
   time:
+    name: ${{ matrix.way }} ${{ matrix.n }}
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        n: [1, 2, 3]
+        way: [current, no-sync, no-sync-no-hooks, all]
     steps:
-      - name: Hooks
+      - name: Install once on a fresh runner
+        env:
+          WAY: ${{ matrix.way }}
         run: |
-          apt-config dump | grep -iE 'Invoke|Install-Pkgs|unsafe|sync' || true
-          cat /etc/dpkg/dpkg.cfg.d/* 2>/dev/null || true
-      - name: Trace the first install
-        run: |
-          command -v strace || echo "no strace"
-          sudo NEEDRESTART_SUSPEND=1 DEBIAN_FRONTEND=noninteractive bash -c '
-            ( while sleep 0.25; do echo "$(date +%T.%N | cut -c1-12) $(ps -eo stat,etimes,args --sort=etimes | grep -vE "ps -eo|sleep|grep|cut|date" | awk "\$2<15" | head -6 | cut -c1-90 | tr "\n" ";")"; done > /tmp/ps.txt ) &
-            w=$!
-            apt-get -q -o Debug::RunScripts=true install -y zsh fish
-            kill $w' 2>&1 | while IFS= read -r l; do echo "$(date +%T.%N | cut -c1-12) $l"; done | tail -40
-          echo ==== processes; tail -50 /tmp/ps.txt
-      - name: Variants
-        run: |
-          t() { local n=$1; shift; sudo apt-get -qq purge -y zsh zsh-common >/dev/null 2>&1; sync; local a; a=$(date +%s%N); sudo NEEDRESTART_SUSPEND=1 DEBIAN_FRONTEND=noninteractive apt-get -qq "$@" install -y zsh >/dev/null 2>&1; echo "$n $(( ($(date +%s%N)-a)/1000000 )) ms"; }
+          # Unwritten files, as a checkout and a dependency restore leave behind.
+          for i in 1 2 3 4; do cp -r /usr/local/lib/node_modules "/tmp/copy-$i"; done
+          mkdir /tmp/shim && ln -s /bin/true /tmp/shim/sync
           echo '#clear DPkg::Post-Invoke;' > /tmp/no-hooks.conf
-          for _ in 1 2 3; do
-            t plain
-            t no-hooks -c /tmp/no-hooks.conf
-            t unsafe-io -o Dpkg::Options::=--force-unsafe-io
-          done
+          path=$PATH; opts=()
+          case $WAY in no-sync*|all) path=/tmp/shim:$PATH ;; esac
+          case $WAY in *no-hooks|all) opts+=(-c /tmp/no-hooks.conf) ;; esac
+          case $WAY in all) opts+=(-o Dpkg::Options::=--force-unsafe-io) ;; esac
+          a=$(date +%s%N)
+          sudo env PATH="$path" NEEDRESTART_SUSPEND=1 DEBIAN_FRONTEND=noninteractive apt-get -q "${opts[@]}" install -y zsh fish
+          echo "RESULT $WAY $(( ($(date +%s%N)-a)/1000000 )) ms"
+          zsh -c 'echo zsh ok'; fish -c 'echo fish ok'; grep -cE 'zsh|fish' /etc/shells; dpkg --audit
