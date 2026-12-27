@@ -209,3 +209,20 @@ steps:
 | `pr` | Number of the pull request. Empty when nothing changed |
 
 GitHub starts no checks on a pull request opened with the job's own token, so give an app's token or a personal one when the branch has required checks. A pull request labelled `hold`, `do-not-merge` or `wip` keeps auto-merge off. The base branch is `main`.
+
+## apt-install
+
+Installs Ubuntu packages on a GitHub-hosted runner.
+
+```yaml
+steps:
+  - uses: ofri-peretz/ts-monorepo-ci/apt-install@<full commit sha>
+    with:
+      packages: zsh fish
+```
+
+It installs with the package lists the runner image already has, so there is no `apt-get update` to wait for. It also skips `needrestart`, which looks for services to restart after an install and took 8 of 13 seconds on `ubuntu-26.04`. When the install fails, it refreshes Ubuntu's own lists, not the third-party ones the image carries, and tries once more.
+
+| Input | Default | What it does |
+| --- | --- | --- |
+| `packages` | required | Package names, separated by spaces or new lines. Installed ones are skipped |

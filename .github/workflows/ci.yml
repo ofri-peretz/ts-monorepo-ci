@@ -20,8 +20,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
-      - run: shellcheck -S warning report-failure/report.sh git-hook-gates/*.sh triggerlist-protect/protect.sh run-with-summary/*.sh affected/affected.sh commit-via-pr/commit.sh
-      - run: node --test report-failure/report.test.mjs git-hook-gates/gates.test.mjs triggerlist-protect/protect.test.mjs run-with-summary/run.test.mjs affected/affected.test.mjs commit-via-pr/commit.test.mjs
+      - run: shellcheck -S warning report-failure/report.sh git-hook-gates/*.sh triggerlist-protect/protect.sh run-with-summary/*.sh affected/affected.sh commit-via-pr/commit.sh apt-install/install.sh
+      - run: node --test report-failure/report.test.mjs git-hook-gates/gates.test.mjs triggerlist-protect/protect.test.mjs run-with-summary/run.test.mjs affected/affected.test.mjs commit-via-pr/commit.test.mjs apt-install/install.test.mjs
       - id: any
         uses: ./affected
         with:
@@ -57,6 +57,11 @@ jobs:
         env:
           OUTCOME: ${{ steps.fails.outcome }}
         run: '[ "$OUTCOME" = failure ] && [ "$(cat rws.log)" = kept ]'
+      - uses: ./apt-install
+        with:
+          packages: zsh fish
+      - name: The packages are there
+        run: zsh --version && fish --version
 
   setup:
     strategy:

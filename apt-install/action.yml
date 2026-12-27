@@ -1,0 +1,15 @@
+name: apt-install
+description: >-
+  Installs Ubuntu packages on a GitHub-hosted runner in a few seconds: it uses the package lists the
+  runner image already has, and skips the check for services to restart.
+inputs:
+  packages:
+    description: Package names, separated by spaces or new lines. Packages that are already installed are skipped.
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        APT_PACKAGES: ${{ inputs.packages }}
+      run: '"$GITHUB_ACTION_PATH/install.sh"'
