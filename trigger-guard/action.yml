@@ -1,0 +1,9 @@
+name: trigger-guard
+description: >-
+  Fails when a workflow that names a Claude token also runs on an event an outsider can start, such as
+  a comment or `pull_request_target`. Needs a checkout that includes `.github/workflows`. Reads no secret.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: ruby "$GITHUB_ACTION_PATH/guard.rb"

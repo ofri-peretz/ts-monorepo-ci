@@ -226,3 +226,15 @@ It installs with the package lists the runner image already has, so there is no 
 | Input | Default | What it does |
 | --- | --- | --- |
 | `packages` | required | Package names, separated by spaces or new lines. Installed ones are skipped |
+
+## trigger-guard
+
+Fails when a workflow that names a Claude token also runs on an event an outsider can start, such as a comment or `pull_request_target`.
+
+```yaml
+steps:
+  - uses: actions/checkout@<full commit sha>
+  - uses: ofri-peretz/ts-monorepo-ci/trigger-guard@<full commit sha>
+```
+
+A pull request from a fork never sees your secrets under `pull_request`. Under the events this action looks for, it would, and an outsider could spend your quota. It reads every file in `.github/workflows` for `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, and names the file and the event when it fails. It takes no inputs and reads no secret. It needs no setup, so it fits as one step in a job you already run.
