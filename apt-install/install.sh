@@ -17,8 +17,8 @@ if [ "${#missing[@]}" -eq 0 ]; then
   exit 0
 fi
 
-# needrestart looks for services to restart after every install: 8 of 13 seconds on ubuntu-26.04.
-# A runner is thrown away after the job, so nothing on it needs a restart.
+# A runner is thrown away after the job, so needrestart has no service to look for. The quiet
+# seconds after unpacking are mostly dpkg's own `sync`; skipping it measured no faster over 12 runs.
 apt() { sudo NEEDRESTART_SUSPEND=1 DEBIAN_FRONTEND=noninteractive apt-get -q -o Acquire::Retries=3 "$@"; }
 
 if apt install -y "${missing[@]}"; then exit 0; fi
