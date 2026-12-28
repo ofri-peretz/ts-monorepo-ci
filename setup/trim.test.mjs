@@ -50,3 +50,19 @@ test('refuses to delete outside node_modules', () => {
   for (const pattern of ['packages/*', 'node_modules/../src', '/etc']) assert.equal(run('trim.mjs', pattern).status, 1);
   assert.ok(has('node_modules/next'));
 });
+
+test('accepts a pin of the locked version, and no other version', () => {
+  const pin = (next) => writeFileSync(join(root, 'package.json'), JSON.stringify({ dependencies: { next } }));
+  writeFileSync(
+    join(root, 'package-lock.json'),
+    JSON.stringify({ packages: { ...packages, '': { dependencies: { next: '^1.0.0' } } } }),
+  );
+  pin('1.0.0');
+  assert.equal(run('check-lockfile.mjs').status, 0);
+  for (const other of ['1.0.1', '~1.0.0', undefined]) {
+    pin(other);
+    const refused = run('check-lockfile.mjs');
+    assert.equal(refused.status, 1);
+    assert.match(refused.stdout, /next is .*package-lock\.json has \^1\.0\.0/);
+  }
+});

@@ -19,6 +19,10 @@ const dirs = found(patterns.filter((p) => !p.startsWith('!'))).filter((dir) => !
 const leaveOut = (process.env.LEAVE_OUT ?? '').split('\n').map((line) => line.trim()).filter(Boolean);
 const isLeftOut = (dir) => leaveOut.some((p) => matchesGlob(dir, p) || matchesGlob(dir, `${p}/**`));
 
+// Dependabot pins `1.2.3` in package.json and leaves `^1.2.3` in the lockfile. `npm ci` accepts that,
+// and so does this check when the pin is the very version the lockfile installs.
+const lockedVersion = (dir, dep) => (locked[join(dir, 'node_modules', dep)] ?? locked[`node_modules/${dep}`])?.version;
+
 const problems = [];
 for (const dir of ['', ...dirs]) {
   const name = join(dir, 'package.json');
@@ -32,7 +36,7 @@ for (const dir of ['', ...dirs]) {
   const want = wanted(pkg);
   const have = wanted(locked[dir]);
   for (const dep of new Set([...Object.keys(want), ...Object.keys(have)]))
-    if (want[dep] !== have[dep])
+    if (want[dep] !== have[dep] && !(have[dep] && want[dep] && want[dep] === lockedVersion(dir, dep)))
       problems.push(`${name}: ${dep} is ${want[dep] ?? 'absent'}, package-lock.json has ${have[dep] ?? 'nothing'}`);
 }
 for (const [dir, entry] of Object.entries(locked)) {
