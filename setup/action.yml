@@ -66,17 +66,19 @@ runs:
       shell: bash
       env:
         LEAVE_OUT: ${{ inputs.leave-out }}
+        LOCK_HASH: ${{ github.action_path }}/lock-hash.mjs
         # Turborepo does not hash the Node version or the image, so a result must not cross them.
         TURBO: turbo-${{ inputs.cache-version }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.start.outputs.image }}-node${{ steps.node.outputs.node-version }}-${{ inputs.turbo-cache-scope }}
-        KEY: node-modules-${{ inputs.cache-version }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.start.outputs.image }}-node${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json', '.npmrc', 'patches/**') }}
+        KEY: node-modules-${{ inputs.cache-version }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.start.outputs.image }}-node${{ steps.node.outputs.node-version }}-${{ hashFiles('.npmrc', 'patches/**') }}
       # package-lock.json records neither the root's `overrides` nor the environment that makes
       # `npm ci` leave packages or install scripts out.
       run: |
+        lock=$(node "$LOCK_HASH")
         rest=$(node -p '
           const { overrides = {} } = JSON.parse(fs.readFileSync("package.json", "utf8"));
           const env = Object.entries(process.env).filter(([name]) => /^(node_env|npm_config_(omit|include|only|production|ignore[-_]scripts|legacy[-_]peer[-_]deps|install[-_]strategy))$/i.test(name)).sort();
           crypto.hash("sha256", JSON.stringify([overrides, env, process.env.LEAVE_OUT.trim()])).slice(0, 12)')
-        printf 'modules=%s-%s\nturbo=%s\n' "$KEY" "$rest" "$TURBO" >> "$GITHUB_OUTPUT"
+        printf 'modules=%s-%s-%s\nturbo=%s\n' "$KEY" "$lock" "$rest" "$TURBO" >> "$GITHUB_OUTPUT"
 
     - id: modules
       if: inputs.node-modules-cache == 'true'

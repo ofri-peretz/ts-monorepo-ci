@@ -4,7 +4,7 @@ GitHub Actions for npm + Turborepo monorepos. Each action is plain YAML and Node
 
 ## setup
 
-Installs Node from `.nvmrc` and the dependency tree. `node_modules` is restored on an exact key: OS image, architecture, Node version, `package-lock.json`, `.npmrc`, `patches/`, the root `overrides` and the npm settings in the environment that leave packages out, with no fallback key. When a `package.json` or a restored package does not match the lockfile, the restored tree is dropped and `npm ci` decides, as it would without a cache.
+Installs Node from `.nvmrc` and the dependency tree. `node_modules` is restored on an exact key: OS image, architecture, Node version, what `package-lock.json` installs (a release that only moves the workspace's own versions keeps the key), `.npmrc`, `patches/`, the root `overrides` and the npm settings in the environment that leave packages out, with no fallback key. When a `package.json` or a restored package does not match the lockfile, the restored tree is dropped and `npm ci` decides, as it would without a cache.
 
 ```yaml
 - uses: actions/checkout@<sha>

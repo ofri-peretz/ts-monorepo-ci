@@ -99,14 +99,26 @@ jobs:
           [ "$(cat packages/app/dist/app.txt)" = lib ]
           [ "$(node -p 'require("./packages/app/node_modules/ms/package.json").version')" = 2.0.0 ]
           rm -rf node_modules packages/app/node_modules packages/lib/.generated
+          # A release: only the workspace's own versions move, so the next run still restores.
+          node -e '
+            const edit = (file, change) => {
+              const json = JSON.parse(fs.readFileSync(file, "utf8"));
+              change(json);
+              fs.writeFileSync(file, JSON.stringify(json, null, 2) + "\n");
+            };
+            const lib = (pkg) => (pkg.version = "1.1.0");
+            const app = (pkg) => (pkg.dependencies.lib = "1.1.0");
+            edit("packages/lib/package.json", lib);
+            edit("packages/app/package.json", app);
+            edit("package-lock.json", ({ packages }) => (lib(packages["packages/lib"]), app(packages["packages/app"])));'
 
       - name: Unit tests
-        run: node --test setup/trim.test.mjs
+        run: node --test setup/trim.test.mjs setup/lock-hash.test.mjs
       - id: warm
         uses: ./setup
         with:
           cache-version: ${{ env.RUN }}
-      - name: A second run restores, and postinstall ran
+      - name: A run after a release restores, and postinstall ran
         env:
           HIT: ${{ steps.warm.outputs.cache-hit }}
         run: |
@@ -120,7 +132,10 @@ jobs:
           grep -q 'packages/app/node_modules/ms is not installed' found.txt
           rm -rf node_modules
           cp package-lock.json "$RUNNER_TEMP/package-lock.json"
-          echo >> package-lock.json
+          node -e '
+            const json = JSON.parse(fs.readFileSync("package-lock.json", "utf8"));
+            json.packages["node_modules/ms"].license = "changed";
+            fs.writeFileSync("package-lock.json", JSON.stringify(json, null, 2) + "\n");'
 
       - id: lean
         uses: ./setup
